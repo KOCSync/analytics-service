@@ -1,0 +1,42 @@
+server:
+  port: ${SERVER_PORT:8093}
+
+spring:
+  application:
+    name: analytics-service
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+
+app:
+  security:
+    jwk-set-uri: ${JWK_SET_URI:http://localhost:8081/.well-known/jwks.json}
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
+  # Service nguồn (chỉ đọc). campaign gọi bằng JWT người xem; payment bằng X-Internal-Secret.
+  sources:
+    campaign-base-url: ${CAMPAIGN_BASE_URL:http://localhost:8083}
+    payment-base-url: ${PAYMENT_BASE_URL:http://localhost:8090}
+    # Secret CỦA payment-service (env PAYMENT_INTERNAL_SECRET). Trống → số tiền báo "unavailable".
+    payment-internal-secret: ${PAYMENT_INTERNAL_SECRET:}
+    timeout: ${SOURCES_TIMEOUT:PT3S}
+  overview:
+    zone: ${OVERVIEW_ZONE:Asia/Ho_Chi_Minh}
+    # Lệnh chi cho task campaign bên payment-service (sourceType + sourceId = taskId)
+    task-source-type: ${OVERVIEW_TASK_SOURCE_TYPE:CAMPAIGN_TASK}
+    cache-ttl: ${OVERVIEW_CACHE_TTL:PT5M}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html

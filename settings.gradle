@@ -1,0 +1,15 @@
+pluginManagement {
+    repositories {
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+rootProject.name = 'analytics-service'
+
+// Hexagonal modules:
+//   core  - domain + application (use cases, ports). Pure Java, khong phu thuoc framework.
+//   api   - inbound adapters: REST controllers, security filter chain.
+//   infra - outbound adapters: REST client goi campaign-service / payment-service (chi doc).
+//   apps  - Spring Boot entrypoint, wiring, application.yml.
+include 'core', 'api', 'infra', 'apps'
