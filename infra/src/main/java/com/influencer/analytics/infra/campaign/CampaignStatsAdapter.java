@@ -28,7 +28,7 @@ public class CampaignStatsAdapter implements CampaignStatsPort {
     @Override
     public BusinessData business(String bearerToken) {
         BusinessData d = get("/api/v1/stats/business/me", bearerToken, BusinessData.class);
-        return new BusinessData(nonNull(d.campaigns()), nonNull(d.tasks()));
+        return new BusinessData(nonNull(d.campaigns()), nonNull(d.tasks()), nonNull(d.invitations()));
     }
 
     @Override

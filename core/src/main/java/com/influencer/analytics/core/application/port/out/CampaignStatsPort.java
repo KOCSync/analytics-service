@@ -20,7 +20,14 @@ public interface CampaignStatsPort {
     record Task(UUID taskId, UUID campaignId, UUID kocId) {
     }
 
-    record BusinessData(List<Campaign> campaigns, List<Task> tasks) {
+    /** Lời mời của campaign — lệnh chi trả KOC theo lời mời (CAMPAIGN_INVITATION + invitationId). */
+    record Invitation(UUID invitationId, UUID campaignId, UUID kocId) {
+    }
+
+    record BusinessData(List<Campaign> campaigns, List<Task> tasks, List<Invitation> invitations) {
+        public BusinessData(List<Campaign> campaigns, List<Task> tasks) {
+            this(campaigns, tasks, List.of());
+        }
     }
 
     record Joined(UUID campaignId, String name, String status, LocalDate endDate, Instant joinedAt) {

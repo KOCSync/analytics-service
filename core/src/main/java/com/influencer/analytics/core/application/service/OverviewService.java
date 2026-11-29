@@ -48,6 +48,10 @@ public class OverviewService implements OverviewUseCase {
     private final PayoutStatsPort payouts;
     private final Clock clock;
     private final ZoneId zone;
+    /** payment-service: lệnh chi business trả KOC theo lời mời (sourceId = invitationId). */
+    static final String INVITATION_SOURCE_TYPE = "CAMPAIGN_INVITATION";
+    private static final UUID NIL = new UUID(0, 0);
+
     private final String taskSourceType;
     private final TtlCache<String, BusinessOverview> businessCache;
     private final TtlCache<String, KocOverview> kocCache;
@@ -96,14 +100,25 @@ public class OverviewService implements OverviewUseCase {
         if (data != null) {
             Map<String, UUID> campaignOfTask = new HashMap<>();
             data.tasks().forEach(t -> campaignOfTask.put(t.taskId().toString(), t.campaignId()));
+            Map<String, UUID> campaignOfInvitation = new HashMap<>();
+            data.invitations().forEach(i -> campaignOfInvitation.put(i.invitationId().toString(), i.campaignId()));
             try {
-                List<Payout> paid = campaignOfTask.isEmpty() ? List.of()
-                        : payouts.succeededBySource(taskSourceType, campaignOfTask.keySet());
+                // Thực chi = lệnh chi SUCCEEDED theo task (cũ) + theo lời mời (business bấm trả KOC).
+                List<Map.Entry<Payout, UUID>> paid = new ArrayList<>();
+                if (!campaignOfTask.isEmpty()) {
+                    payouts.succeededBySource(taskSourceType, campaignOfTask.keySet())
+                            .forEach(p -> paid.add(Map.entry(p, orNil(campaignOfTask.get(p.sourceId())))));
+                }
+                if (!campaignOfInvitation.isEmpty()) {
+                    payouts.succeededBySource(INVITATION_SOURCE_TYPE, campaignOfInvitation.keySet())
+                            .forEach(p -> paid.add(Map.entry(p, orNil(campaignOfInvitation.get(p.sourceId())))));
+                }
                 spentByCampaign = new HashMap<>();
                 spentByMonth = new HashMap<>();
                 long total = 0;
-                for (Payout p : paid) {
-                    UUID campaignId = campaignOfTask.get(p.sourceId());
+                for (Map.Entry<Payout, UUID> entry : paid) {
+                    Payout p = entry.getKey();
+                    UUID campaignId = NIL.equals(entry.getValue()) ? null : entry.getValue();
                     if (campaignId == null) {
                         continue;
                     }
@@ -274,6 +289,11 @@ public class OverviewService implements OverviewUseCase {
 
     private LocalDate today() {
         return LocalDate.now(clock.withZone(zone));
+    }
+
+    /** Map.entry không nhận null — lệnh chi không khớp campaign nào được bỏ qua ở vòng cộng. */
+    private static UUID orNil(UUID id) {
+        return id == null ? NIL : id;
     }
 
     private static void unavailable(List<String> out, SourceUnavailableException e) {

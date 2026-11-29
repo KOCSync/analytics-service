@@ -24,6 +24,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -93,6 +94,32 @@ class OverviewServiceTest {
                 .containsExactly("2026-09:0:0", "2026-10:1000000:1", "2026-11:2500000:1");
         assertThat(o.from()).isEqualTo(LocalDate.of(2026, 9, 1));
         assertThat(o.unavailable()).isEmpty();
+    }
+
+    @Test
+    void businessActualSpendIncludesPayoutsByInvitation() {
+        UUID inv = UUID.randomUUID();
+        campaigns.business = new CampaignStatsPort.BusinessData(List.of(
+                new Campaign(C_ACTIVE, "Trắng da", "ACTIVE", new BigDecimal("10000000"), at("2026-10-05T02:00:00Z"), null, null)),
+                List.of(new Task(T1, C_ACTIVE, KOC)),
+                List.of(new CampaignStatsPort.Invitation(inv, C_ACTIVE, KOC)));
+        payouts.byType = Map.of(
+                "CAMPAIGN_TASK", List.of(new Payout(UUID.randomUUID(), T1.toString(), KOC, 1_000_000, "SUCCEEDED", null,
+                        at("2026-10-20T02:00:00Z"))),
+                "CAMPAIGN_INVITATION", List.of(
+                        new Payout(UUID.randomUUID(), inv.toString(), KOC, 300_000, "SUCCEEDED", null,
+                                at("2026-11-10T02:00:00Z")),
+                        new Payout(UUID.randomUUID(), "loi-moi-khac", KOC, 9_999_999, "SUCCEEDED", null,
+                                at("2026-11-10T02:00:00Z"))));
+
+        BusinessOverview o = service.business(business, 3);
+
+        assertThat(payouts.askedSourceType).isEqualTo("CAMPAIGN_INVITATION");
+        assertThat(payouts.askedIds).containsExactly(inv.toString());
+        assertThat(o.totals().adSpend()).isEqualTo(1_300_000);
+        assertThat(o.campaigns()).extracting(c -> c.name() + "=" + c.actualSpent()).containsExactly("Trắng da=1300000");
+        assertThat(o.series()).extracting(m -> m.month() + ":" + m.adSpend())
+                .containsExactly("2026-09:0", "2026-10:1000000", "2026-11:300000");
     }
 
     @Test
@@ -214,6 +241,8 @@ class OverviewServiceTest {
 
     private static final class FakePayouts implements PayoutStatsPort {
         List<Payout> bySource = List.of();
+        /** Có thì trả theo sourceType (CAMPAIGN_INVITATION...), không thì luôn trả bySource. */
+        Map<String, List<Payout>> byType;
         List<Payout> byKoc = List.of();
         boolean fail;
         String askedSourceType;
@@ -225,7 +254,7 @@ class OverviewServiceTest {
             askedSourceType = sourceType;
             askedIds = List.copyOf(sourceIds);
             if (fail) throw new SourceUnavailableException("payment", "down", null);
-            return bySource;
+            return byType != null ? byType.getOrDefault(sourceType, List.of()) : bySource;
         }
 
         @Override
