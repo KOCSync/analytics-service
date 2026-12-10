@@ -125,6 +125,33 @@ class OverviewServiceTest {
     }
 
     @Test
+    void comparesActualPayoutsWithLatestUniqueVerifiedPosts() {
+        businessData();
+        var efficiency = new BusinessEfficiencyService(service, (campaignId, token) -> {
+            assertThat(token).isEqualTo("tok-b");
+            if (campaignId.equals(C_DONE)) {
+                return List.of(new com.influencer.analytics.core.application.port.out.ContentMetricsPort.Metric(
+                        UUID.randomUUID(), "VERIFIED", "YOUTUBE", "partial", null, 10, 5, CLOCK.instant()));
+            }
+            return List.of(
+                    new com.influencer.analytics.core.application.port.out.ContentMetricsPort.Metric(
+                            UUID.randomUUID(), "VERIFIED", "TIKTOK", "same", 1000, 70, 30, CLOCK.instant()),
+                    new com.influencer.analytics.core.application.port.out.ContentMetricsPort.Metric(
+                            UUID.randomUUID(), "VERIFIED", "TIKTOK", "same", 500, 35, 15, CLOCK.instant().minusSeconds(60)),
+                    new com.influencer.analytics.core.application.port.out.ContentMetricsPort.Metric(
+                            UUID.randomUUID(), "INVALID", "TIKTOK", "excluded", 2000, 80, 20, CLOCK.instant()));
+        });
+        var rows = efficiency.compare(business, List.of(C_ACTIVE, C_DONE, C_DRAFT));
+        assertThat(rows).hasSize(2);
+        assertThat(rows.get(0).paid()).isEqualTo(1_500_000L);
+        assertThat(rows.get(0).posts()).isEqualTo(1);
+        assertThat(rows.get(0).costPerThousandViews()).isEqualTo(1_500_000.0);
+        assertThat(rows.get(0).costPerInteraction()).isEqualTo(15_000.0);
+        assertThat(rows.get(1).costPerThousandViews()).isNull();
+        assertThat(rows.get(1).postsWithMetrics()).isZero();
+    }
+
+    @Test
     void businessReadsCurrentPayoutsOnEveryRequest() {
         businessData();
         payouts.fail = true;

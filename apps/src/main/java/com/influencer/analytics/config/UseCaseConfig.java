@@ -1,8 +1,10 @@
 package com.influencer.analytics.config;
 
 import com.influencer.analytics.core.application.port.out.CampaignStatsPort;
+import com.influencer.analytics.core.application.port.out.ContentMetricsPort;
 import com.influencer.analytics.core.application.port.out.PayoutStatsPort;
 import com.influencer.analytics.core.application.service.OverviewService;
+import com.influencer.analytics.core.application.service.BusinessEfficiencyService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -14,6 +16,11 @@ import java.time.ZoneId;
 /** Wiring application layer — service trong core không phụ thuộc Spring nên khai bean ở đây. */
 @Configuration
 public class UseCaseConfig {
+
+    @Bean
+    BusinessEfficiencyService businessEfficiencyService(OverviewService overview, ContentMetricsPort content) {
+        return new BusinessEfficiencyService(overview, content);
+    }
 
     @Bean
     Clock clock() {
