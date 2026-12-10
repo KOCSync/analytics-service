@@ -30,7 +30,7 @@ import java.util.UUID;
 
 /**
  * Gom số liệu dashboard từ campaign-service (JWT người xem) và payment-service (secret nội bộ). Chỉ đọc.
- * Kết quả đầy đủ được cache theo (người xem, số tháng); kết quả thiếu nguồn không cache.
+ * Chỉ cache kết quả đầy đủ của trang KOC. Thống kê Business đọc lệnh chi mới trên mỗi yêu cầu.
  */
 public class OverviewService implements OverviewUseCase {
 
@@ -53,7 +53,6 @@ public class OverviewService implements OverviewUseCase {
     private static final UUID NIL = new UUID(0, 0);
 
     private final String taskSourceType;
-    private final TtlCache<String, BusinessOverview> businessCache;
     private final TtlCache<String, KocOverview> kocCache;
 
     public OverviewService(CampaignStatsPort campaigns, PayoutStatsPort payouts, Clock clock, ZoneId zone,
@@ -63,7 +62,6 @@ public class OverviewService implements OverviewUseCase {
         this.clock = Objects.requireNonNull(clock);
         this.zone = Objects.requireNonNull(zone);
         this.taskSourceType = Objects.requireNonNull(taskSourceType);
-        this.businessCache = new TtlCache<>(cacheTtl, clock, 5_000);
         this.kocCache = new TtlCache<>(cacheTtl, clock, 5_000);
     }
 
@@ -74,15 +72,7 @@ public class OverviewService implements OverviewUseCase {
         if (viewer == null || !viewer.isBusiness()) {
             throw new OperationNotPermittedException("Chỉ tài khoản doanh nghiệp đã có hồ sơ xem được số liệu này");
         }
-        List<YearMonth> range = range(months);
-        String key = viewer.businessProfileId() + ":" + range.size();
-        return businessCache.get(key).orElseGet(() -> {
-            BusinessOverview o = computeBusiness(viewer, range);
-            if (o.unavailable().isEmpty()) {
-                businessCache.put(key, o);
-            }
-            return o;
-        });
+        return computeBusiness(viewer, range(months));
     }
 
     private BusinessOverview computeBusiness(Viewer viewer, List<YearMonth> range) {
@@ -97,7 +87,10 @@ public class OverviewService implements OverviewUseCase {
         Map<UUID, Long> spentByCampaign = null;
         Map<YearMonth, Long> spentByMonth = null;
         Long adSpend = null;
+        List<BusinessPayout> history = new ArrayList<>();
         if (data != null) {
+            Map<UUID, String> campaignNames = new HashMap<>();
+            data.campaigns().forEach(c -> campaignNames.put(c.id(), c.name()));
             Map<String, UUID> campaignOfTask = new HashMap<>();
             data.tasks().forEach(t -> campaignOfTask.put(t.taskId().toString(), t.campaignId()));
             Map<String, UUID> campaignOfInvitation = new HashMap<>();
@@ -126,7 +119,12 @@ public class OverviewService implements OverviewUseCase {
                     spentByCampaign.merge(campaignId, p.amount(), Long::sum);
                     Instant at = p.completedAt() != null ? p.completedAt() : p.createdAt();
                     if (at != null) {
-                        spentByMonth.merge(YearMonth.from(at.atZone(zone)), p.amount(), Long::sum);
+                        YearMonth month = YearMonth.from(at.atZone(zone));
+                        spentByMonth.merge(month, p.amount(), Long::sum);
+                        if (range.contains(month)) {
+                            history.add(new BusinessPayout(p.id(), campaignId, campaignNames.get(campaignId),
+                                    p.amount(), at));
+                        }
                     }
                 }
                 adSpend = total;
@@ -167,7 +165,10 @@ public class OverviewService implements OverviewUseCase {
         }
         return new BusinessOverview(range.get(0).atDay(1), today(),
                 new BusinessTotals(adSpend, opened, 0, 0), data == null ? Map.of() : byStatus, spend, series,
-                false, List.copyOf(unavailable));
+                false, List.copyOf(unavailable), history.stream()
+                        .sorted(java.util.Comparator.comparing(BusinessPayout::paidAt).reversed()
+                                .thenComparing(BusinessPayout::payoutId))
+                        .toList());
     }
 
     // ------------------------------------------------------------------ koc

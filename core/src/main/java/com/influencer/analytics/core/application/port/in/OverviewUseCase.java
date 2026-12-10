@@ -3,6 +3,7 @@ package com.influencer.analytics.core.application.port.in;
 import com.influencer.analytics.core.domain.Viewer;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -33,9 +34,13 @@ public interface OverviewUseCase {
     record BusinessMonth(String month, Long adSpend, Integer campaignsOpened, long orders, long orderRevenue) {
     }
 
+    record BusinessPayout(UUID payoutId, UUID campaignId, String campaignName, long amount, Instant paidAt) {
+    }
+
     record BusinessOverview(LocalDate from, LocalDate to, BusinessTotals totals,
                             Map<String, Integer> campaignsByStatus, List<CampaignSpend> campaigns,
-                            List<BusinessMonth> series, boolean ordersTracked, List<String> unavailable) {
+                            List<BusinessMonth> series, boolean ordersTracked, List<String> unavailable,
+                            List<BusinessPayout> payouts) {
     }
 
     // ------------------------------------------------------------------ koc
