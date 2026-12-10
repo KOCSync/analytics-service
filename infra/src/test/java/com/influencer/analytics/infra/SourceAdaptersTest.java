@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -38,6 +39,7 @@ class SourceAdaptersTest {
     private final List<String> secrets = new CopyOnWriteArrayList<>();
     private final List<String> bodies = new CopyOnWriteArrayList<>();
     private volatile int campaignStatus = 200;
+    private volatile int simulationStatus = 200;
 
     @BeforeEach
     void start() throws IOException {
@@ -60,8 +62,15 @@ class SourceAdaptersTest {
             bodies.add(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             reply(ex, 200, """
                     [{"id":"%s","sourceType":"CAMPAIGN_TASK","sourceId":"%s","recipientKocId":"%s","amount":1500000,
-                      "status":"SUCCEEDED","createdAt":"2026-10-20T02:00:00Z","completedAt":"2026-10-20T03:00:00Z"}]
+                      "platformFee":150000,"status":"SUCCEEDED","createdAt":"2026-10-20T02:00:00Z","completedAt":"2026-10-20T03:00:00Z"}]
                     """.formatted(UUID.randomUUID(), T1, KOC));
+        });
+        server.createContext("/payment/api/v1/internal/view-compensation/stats/by-task", ex -> {
+            secrets.add(ex.getRequestHeaders().getFirst("X-Internal-Secret"));
+            bodies.add(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            reply(ex, simulationStatus, """
+                    [{"taskId":"%s","gross":800,"views":2000,"measuredAt":"2026-10-20T03:00:00Z"}]
+                    """.formatted(T1));
         });
         server.createContext("/payment/api/v1/internal/stats/payouts/koc/" + KOC, ex -> {
             secrets.add(ex.getRequestHeaders().getFirst("X-Internal-Secret"));
@@ -128,6 +137,7 @@ class SourceAdaptersTest {
         assertThat(paid).singleElement().satisfies(p -> {
             assertThat(p.sourceId()).isEqualTo(T1.toString());
             assertThat(p.amount()).isEqualTo(1_500_000);
+            assertThat(p.platformFee()).isEqualTo(150_000);
             assertThat(p.completedAt()).isNotNull();
         });
         assertThat(secrets).containsExactly(SECRET);
@@ -146,5 +156,22 @@ class SourceAdaptersTest {
                 new ClientsProperties(base + "/campaign", base + "/payment", "", Duration.ofSeconds(1)));
         assertThatThrownBy(() -> adapter.byKoc(KOC)).isInstanceOf(SourceUnavailableException.class);
         assertThat(secrets).isEmpty();
+    }
+
+    @Test
+    void simulationUsesInternalStatsContractAndReportsUnavailableRoute() {
+        PayoutStatsAdapter adapter = new PayoutStatsAdapter(props());
+
+        assertThat(adapter.settledByTasks(List.of(T1))).singleElement().satisfies(row -> {
+            assertThat(row.taskId()).isEqualTo(T1);
+            assertThat(row.gross()).isEqualByComparingTo("800");
+            assertThat(row.views()).isEqualTo(2000);
+            assertThat(row.measuredAt()).isEqualTo(Instant.parse("2026-10-20T03:00:00Z"));
+        });
+        assertThat(secrets).containsExactly(SECRET);
+        assertThat(bodies).containsExactly("{\"taskIds\":[\"" + T1 + "\"]}");
+
+        simulationStatus = 404;
+        assertThatThrownBy(() -> adapter.settledByTasks(List.of(T1))).isInstanceOf(SourceUnavailableException.class);
     }
 }

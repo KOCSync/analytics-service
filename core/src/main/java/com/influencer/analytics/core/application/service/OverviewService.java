@@ -85,6 +85,7 @@ public class OverviewService implements OverviewUseCase {
         }
 
         Map<UUID, Long> spentByCampaign = null;
+        Map<UUID, Long> costByCampaign = null;
         Map<YearMonth, Long> spentByMonth = null;
         Long adSpend = null;
         List<BusinessPayout> history = new ArrayList<>();
@@ -107,6 +108,7 @@ public class OverviewService implements OverviewUseCase {
                             .forEach(p -> paid.add(Map.entry(p, orNil(campaignOfInvitation.get(p.sourceId())))));
                 }
                 spentByCampaign = new HashMap<>();
+                costByCampaign = new HashMap<>();
                 spentByMonth = new HashMap<>();
                 long total = 0;
                 for (Map.Entry<Payout, UUID> entry : paid) {
@@ -117,6 +119,7 @@ public class OverviewService implements OverviewUseCase {
                     }
                     total += p.amount();
                     spentByCampaign.merge(campaignId, p.amount(), Long::sum);
+                    costByCampaign.merge(campaignId, p.amount() + p.platformFee(), Long::sum);
                     Instant at = p.completedAt() != null ? p.completedAt() : p.createdAt();
                     if (at != null) {
                         YearMonth month = YearMonth.from(at.atZone(zone));
@@ -152,7 +155,8 @@ public class OverviewService implements OverviewUseCase {
                     openedByMonth.merge(YearMonth.from(c.createdAt().atZone(zone)), 1, Integer::sum);
                 }
                 spend.add(new CampaignSpend(c.id(), c.name(), c.status(), c.budget(),
-                        spentByCampaign == null ? null : spentByCampaign.getOrDefault(c.id(), 0L)));
+                        spentByCampaign == null ? null : spentByCampaign.getOrDefault(c.id(), 0L),
+                        costByCampaign == null ? null : costByCampaign.getOrDefault(c.id(), 0L)));
             }
             opened = count;
         }

@@ -3,6 +3,7 @@ package com.influencer.analytics.config;
 import com.influencer.analytics.core.application.port.out.CampaignStatsPort;
 import com.influencer.analytics.core.application.port.out.ContentMetricsPort;
 import com.influencer.analytics.core.application.port.out.PayoutStatsPort;
+import com.influencer.analytics.core.application.port.out.ViewCompensationStatsPort;
 import com.influencer.analytics.core.application.service.OverviewService;
 import com.influencer.analytics.core.application.service.BusinessEfficiencyService;
 import org.springframework.beans.factory.annotation.Value;
@@ -18,8 +19,9 @@ import java.time.ZoneId;
 public class UseCaseConfig {
 
     @Bean
-    BusinessEfficiencyService businessEfficiencyService(OverviewService overview, ContentMetricsPort content) {
-        return new BusinessEfficiencyService(overview, content);
+    BusinessEfficiencyService businessEfficiencyService(OverviewService overview, ContentMetricsPort content,
+                                                         CampaignStatsPort campaigns, ViewCompensationStatsPort simulation) {
+        return new BusinessEfficiencyService(overview, content, campaigns, simulation);
     }
 
     @Bean

@@ -1,6 +1,7 @@
 package com.influencer.analytics.api.web;
 
 import com.influencer.analytics.core.application.service.BusinessEfficiencyService;
+import com.influencer.analytics.core.application.service.BusinessEfficiencyService.CostBasis;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -20,7 +21,8 @@ public class BusinessEfficiencyController {
     @GetMapping
     @PreAuthorize("hasRole('BUSINESS')")
     public List<BusinessEfficiencyService.Row> compare(@AuthenticationPrincipal Jwt jwt,
-            @RequestParam(required = false) List<UUID> campaignIds) {
-        return service.compare(OverviewController.viewer(jwt), campaignIds);
+            @RequestParam(required = false) List<UUID> campaignIds,
+            @RequestParam(defaultValue = "ACTUAL") CostBasis costBasis) {
+        return service.compare(OverviewController.viewer(jwt), campaignIds, costBasis);
     }
 }

@@ -9,6 +9,8 @@ import com.influencer.analytics.core.application.port.out.CampaignStatsPort.Late
 import com.influencer.analytics.core.application.port.out.CampaignStatsPort.Task;
 import com.influencer.analytics.core.application.port.out.PayoutStatsPort;
 import com.influencer.analytics.core.application.port.out.PayoutStatsPort.Payout;
+import com.influencer.analytics.core.application.port.out.ViewCompensationStatsPort.Settlement;
+import com.influencer.analytics.core.application.service.BusinessEfficiencyService.CostBasis;
 import com.influencer.analytics.core.domain.OperationNotPermittedException;
 import com.influencer.analytics.core.domain.SourceUnavailableException;
 import com.influencer.analytics.core.domain.Viewer;
@@ -127,6 +129,10 @@ class OverviewServiceTest {
     @Test
     void comparesActualPayoutsWithLatestUniqueVerifiedPosts() {
         businessData();
+        var paid = payouts.bySource.getFirst();
+        var withFee = new Payout(paid.id(), paid.sourceId(), paid.recipientKocId(), paid.amount(), 150_000,
+                paid.status(), paid.createdAt(), paid.completedAt());
+        payouts.bySource = List.of(withFee, payouts.bySource.get(1), payouts.bySource.get(2));
         var efficiency = new BusinessEfficiencyService(service, (campaignId, token) -> {
             assertThat(token).isEqualTo("tok-b");
             if (campaignId.equals(C_DONE)) {
@@ -140,15 +146,58 @@ class OverviewServiceTest {
                             UUID.randomUUID(), "VERIFIED", "TIKTOK", "same", 500, 35, 15, CLOCK.instant().minusSeconds(60)),
                     new com.influencer.analytics.core.application.port.out.ContentMetricsPort.Metric(
                             UUID.randomUUID(), "INVALID", "TIKTOK", "excluded", 2000, 80, 20, CLOCK.instant()));
-        });
-        var rows = efficiency.compare(business, List.of(C_ACTIVE, C_DONE, C_DRAFT));
+        }, campaigns, ids -> { throw new AssertionError("Actual comparison requested simulation settlements"); });
+        var rows = efficiency.compare(business, List.of(C_ACTIVE, C_DONE, C_DRAFT), CostBasis.ACTUAL);
         assertThat(rows).hasSize(2);
         assertThat(rows.get(0).paid()).isEqualTo(1_500_000L);
         assertThat(rows.get(0).posts()).isEqualTo(1);
-        assertThat(rows.get(0).costPerThousandViews()).isEqualTo(1_500_000.0);
-        assertThat(rows.get(0).costPerInteraction()).isEqualTo(15_000.0);
+        assertThat(rows.get(0).cost()).isEqualByComparingTo("1650000");
+        assertThat(rows.get(0).costPerThousandViews()).isEqualTo(1_650_000.0);
+        assertThat(rows.get(0).costPerInteraction()).isEqualTo(16_500.0);
         assertThat(rows.get(1).costPerThousandViews()).isNull();
         assertThat(rows.get(1).postsWithMetrics()).isZero();
+    }
+
+    @Test
+    void simulatedRatioUsesOnlyTheCostForTasksWithLockedViews() {
+        businessData();
+        payouts.fail = true;
+        var measured = new Settlement(T1, new BigDecimal("800"), 2000L, CLOCK.instant());
+        var efficiency = new BusinessEfficiencyService(service,
+                (id, token) -> { throw new AssertionError("Simulation comparison requested live post metrics"); },
+                campaigns, ids -> {
+                    assertThat(ids).containsExactlyInAnyOrder(T1, T2);
+                    return List.of(measured, measured, new Settlement(T2, new BigDecimal("200"), null, null),
+                            new Settlement(T3, new BigDecimal("9000"), 100L, CLOCK.instant()));
+                });
+
+        var row = efficiency.compare(business, List.of(C_ACTIVE, C_DRAFT), CostBasis.SIMULATED).getFirst();
+
+        assertThat(row.campaignId()).isEqualTo(C_ACTIVE);
+        assertThat(row.cost()).isEqualByComparingTo("1000");
+        assertThat(row.costForViews()).isEqualByComparingTo("800");
+        assertThat(row.views()).isEqualTo(2000);
+        assertThat(row.costPerThousandViews()).isEqualTo(400);
+        assertThat(row.costPerInteraction()).isNull();
+        assertThat(row.settledTasks()).isEqualTo(2);
+        assertThat(row.settledTasksWithViews()).isEqualTo(1);
+    }
+
+    @Test
+    void simulationDistinguishesNoSettlementsAndUnavailableSource() {
+        businessData();
+        var empty = new BusinessEfficiencyService(service, (id, token) -> List.of(), campaigns, ids -> List.of());
+        var unavailable = new BusinessEfficiencyService(service, (id, token) -> List.of(), campaigns, ids -> {
+            throw new SourceUnavailableException("payment", "simulation disabled", null);
+        });
+        var zeroViews = new BusinessEfficiencyService(service, (id, token) -> List.of(), campaigns,
+                ids -> List.of(new Settlement(T1, new BigDecimal("80"), 0L, CLOCK.instant())));
+
+        assertThat(empty.compare(business, List.of(C_ACTIVE), CostBasis.SIMULATED).getFirst().settledTasks()).isZero();
+        assertThat(unavailable.compare(business, List.of(C_ACTIVE), CostBasis.SIMULATED).getFirst().settledTasks()).isNull();
+        var row = zeroViews.compare(business, List.of(C_ACTIVE), CostBasis.SIMULATED).getFirst();
+        assertThat(row.views()).isZero();
+        assertThat(row.costPerThousandViews()).isNull();
     }
 
     @Test
