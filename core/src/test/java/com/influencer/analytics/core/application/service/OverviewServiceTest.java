@@ -120,10 +120,12 @@ class OverviewServiceTest {
         assertThat(o.campaigns()).extracting(c -> c.name() + "=" + c.actualSpent()).containsExactly("Trắng da=1300000");
         assertThat(o.series()).extracting(m -> m.month() + ":" + m.adSpend())
                 .containsExactly("2026-09:0", "2026-10:1000000", "2026-11:300000");
+        assertThat(o.payouts()).extracting(p -> p.campaignName() + ":" + p.amount())
+                .containsExactly("Trắng da:300000", "Trắng da:1000000");
     }
 
     @Test
-    void businessPaymentDown_spendNullOthersStill_notCached() {
+    void businessReadsCurrentPayoutsOnEveryRequest() {
         businessData();
         payouts.fail = true;
 
@@ -135,9 +137,10 @@ class OverviewServiceTest {
         assertThat(o.unavailable()).containsExactly("payment");
 
         payouts.fail = false;
-        assertThat(service.business(business, 6).totals().adSpend()).isEqualTo(3_500_000);   // không cache bản thiếu
-        service.business(business, 6);
-        assertThat(campaigns.tokens).hasSize(2);   // bản đầy đủ đã cache
+        assertThat(service.business(business, 6).totals().adSpend()).isEqualTo(3_500_000);
+        payouts.bySource = List.of(new Payout(UUID.randomUUID(), T1.toString(), KOC, 5_000_000,
+                "SUCCEEDED", null, at("2026-11-10T02:00:00Z")));
+        assertThat(service.business(business, 6).totals().adSpend()).isEqualTo(5_000_000);
     }
 
     @Test
