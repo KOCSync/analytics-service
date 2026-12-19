@@ -2,6 +2,8 @@ package com.influencer.analytics;
 
 import com.influencer.analytics.core.application.port.out.CampaignStatsPort;
 import com.influencer.analytics.core.application.port.out.PayoutStatsPort;
+import com.influencer.analytics.core.application.port.out.ViewCompensationStatsPort.Settlement;
+import com.influencer.analytics.infra.payment.PayoutStatsAdapter;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -40,7 +42,7 @@ class OverviewApiTest {
     CampaignStatsPort campaigns;
 
     @MockitoBean
-    PayoutStatsPort payouts;
+    PayoutStatsAdapter payouts;
 
     @Test
     void businessOverviewForwardsTokenAndReturnsTotals() throws Exception {
@@ -72,6 +74,25 @@ class OverviewApiTest {
                                 .authorities(new SimpleGrantedAuthority("ROLE_KOC"))))
                 .andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/koc/me/overview")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void businessSelectsSimulationForOwnedCampaignTasks() throws Exception {
+        when(campaigns.business("biz-token")).thenReturn(new CampaignStatsPort.BusinessData(
+                List.of(new CampaignStatsPort.Campaign(C1, "Trắng Da", "ACTIVE", null, null, null, null)),
+                List.of(new CampaignStatsPort.Task(T1, C1, KOC))));
+        when(payouts.settledByTasks(anyCollection())).thenReturn(List.of(
+                new Settlement(T1, new BigDecimal("800"), 2000L, Instant.now())));
+
+        mvc.perform(get("/api/v1/business/me/efficiency")
+                        .param("campaignIds", C1.toString()).param("costBasis", "SIMULATED")
+                        .with(jwt().jwt(j -> j.tokenValue("biz-token").subject(UUID.randomUUID().toString())
+                                        .claim("role", "business").claim("business_profile_id", BIZ.toString()))
+                                .authorities(new SimpleGrantedAuthority("ROLE_BUSINESS"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].cost").value(800))
+                .andExpect(jsonPath("$[0].costPerThousandViews").value(400.0))
+                .andExpect(jsonPath("$[0].settledTasksWithViews").value(1));
     }
 
     @Test

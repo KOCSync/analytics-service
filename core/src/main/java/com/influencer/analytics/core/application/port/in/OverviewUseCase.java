@@ -28,7 +28,8 @@ public interface OverviewUseCase {
     }
 
     /** Thực chi so với ngân sách (ngân sách là số dự kiến lúc tạo campaign). actualSpent null khi payment lỗi. */
-    record CampaignSpend(UUID campaignId, String name, String status, BigDecimal budget, Long actualSpent) {
+    record CampaignSpend(UUID campaignId, String name, String status, BigDecimal budget, Long actualSpent,
+                         Long payoutCost) {
     }
 
     record BusinessMonth(String month, Long adSpend, Integer campaignsOpened, long orders, long orderRevenue) {
