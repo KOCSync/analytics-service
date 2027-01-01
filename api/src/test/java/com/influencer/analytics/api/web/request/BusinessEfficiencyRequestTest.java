@@ -5,7 +5,6 @@ import com.influencer.analytics.core.application.service.BusinessEfficiencyServi
 import com.influencer.analytics.core.domain.OperationNotPermittedException;
 import com.influencer.analytics.core.domain.Viewer;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -191,7 +190,6 @@ class BusinessEfficiencyRequestTest extends ApiWebMvcTestBase {
     }
 
     @Test
-    @Disabled("BUG: GlobalExceptionHandler bắt Exception.class nên POST vào endpoint GET trả 500 thay vì 405")
     void saiMethod_405() throws Exception {
         mvc.perform(post(URL).with(business())).andExpect(status().isMethodNotAllowed());
     }
