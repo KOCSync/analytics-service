@@ -7,7 +7,6 @@ import com.influencer.analytics.core.application.port.in.OverviewUseCase.KocTota
 import com.influencer.analytics.core.domain.OperationNotPermittedException;
 import com.influencer.analytics.core.domain.Viewer;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -166,17 +165,10 @@ class OverviewRequestTest extends ApiWebMvcTestBase {
         }
 
         @Test
-        @Disabled("BUG: GlobalExceptionHandler bắt Exception.class nên sai method (POST/DELETE) trả 500 thay vì 405")
         void saiMethod_405() throws Exception {
             mvc.perform(post(BUSINESS_URL).with(business()).contentType(MediaType.APPLICATION_JSON).content("{}"))
                     .andExpect(status().isMethodNotAllowed());
             mvc.perform(delete(BUSINESS_URL).with(business())).andExpect(status().isMethodNotAllowed());
-        }
-
-        /** Ghi nhận hành vi hiện tại của BUG ở trên (để biết khi nào được sửa). */
-        @Test
-        void saiMethod_hiệnTrạngTrả500() throws Exception {
-            mvc.perform(post(BUSINESS_URL).with(business())).andExpect(status().isInternalServerError());
         }
 
         /** Spring đọc số dạng hex/khoảng trắng hai đầu (NumberUtils): không phải lỗi, ghi nhận hành vi. */
@@ -187,12 +179,6 @@ class OverviewRequestTest extends ApiWebMvcTestBase {
         }
 
         @Test
-        void đườngDẫnKhôngTồnTại_hiệnTrạngTrả500() throws Exception {
-            mvc.perform(get(BUSINESS_URL + "x").with(business())).andExpect(status().isInternalServerError());
-        }
-
-        @Test
-        @Disabled("BUG: đường dẫn không tồn tại (NoResourceFoundException) rơi vào handler Exception.class → 500 thay vì 404")
         void đườngDẫnKhôngTồnTại_404() throws Exception {
             mvc.perform(get(BUSINESS_URL + "x").with(business())).andExpect(status().isNotFound());
         }
