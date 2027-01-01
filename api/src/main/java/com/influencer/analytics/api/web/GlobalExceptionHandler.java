@@ -9,7 +9,12 @@ import org.springframework.web.ErrorResponse;
 import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingPathVariableException;
 import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.bind.ServletRequestBindingException;
+import org.springframework.web.context.request.async.AsyncRequestTimeoutException;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.NoHandlerFoundException;
@@ -51,6 +56,11 @@ public class GlobalExceptionHandler {
             NoHandlerFoundException.class,
             MissingServletRequestParameterException.class,
             MissingRequestHeaderException.class,
+            MissingPathVariableException.class,
+            ServletRequestBindingException.class,
+            MethodArgumentNotValidException.class,
+            HandlerMethodValidationException.class,
+            AsyncRequestTimeoutException.class,
             ResponseStatusException.class
     })
     ResponseEntity<ProblemDetail> springHttp(Exception e) {
